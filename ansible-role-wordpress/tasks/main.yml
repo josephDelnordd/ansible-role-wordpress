@@ -1,0 +1,34 @@
+---
+
+# Charger les variables selon l'OS (Debian.yml ou RedHat.yml)
+- name: Charger les variables spécifiques à l'OS
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+
+- name: Afficher l'OS détecté
+  ansible.builtin.debug:
+    msg: "OS : {{ ansible_distribution }} {{ ansible_distribution_version }} ({{ ansible_os_family }})"
+
+# Étape 1 du script : apt update + apt install
+- name: Installation des paquets
+  ansible.builtin.include_tasks: install_packages.yml
+  tags: [install, packages]
+
+# Étape 2 du script : démarrage services + sécurisation MariaDB + création BDD
+- name: Configuration de MariaDB
+  ansible.builtin.include_tasks: configure_mariadb.yml
+  tags: [install, database]
+
+# Étape 3 du script : wget + unzip + cp wordpress
+- name: Déploiement de WordPress
+  ansible.builtin.include_tasks: deploy_wordpress.yml
+  tags: [install, wordpress]
+
+# Étape 4 du script : wp-config.php (sed)
+- name: Configuration de WordPress
+  ansible.builtin.include_tasks: configure_wordpress.yml
+  tags: [configure, wordpress]
+
+# Étape 5 du script : VirtualHost + a2ensite + a2enmod rewrite
+- name: Configuration d'Apache
+  ansible.builtin.include_tasks: configure_apache.yml
+  tags: [configure, apache]

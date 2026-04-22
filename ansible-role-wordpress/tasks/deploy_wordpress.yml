@@ -1,0 +1,60 @@
+---
+
+# Suppression de la page par défaut d'Apache
+- name: Supprimer la page par défaut d'Apache
+  ansible.builtin.file:
+    path: "{{ wp_install_dir }}/index.html"
+    state: absent
+
+# Vérifier si WordPress est déjà installé (idempotence)
+- name: Vérifier si WordPress est déjà déployé
+  ansible.builtin.stat:
+    path: "{{ wp_install_dir }}/wp-settings.php"
+  register: wp_already_deployed
+
+# Téléchargement de WordPress
+- name: Télécharger WordPress
+  ansible.builtin.get_url:
+    url: "{{ wp_download_url }}"
+    dest: /tmp/latest.zip
+    mode: '0644'
+  when: not wp_already_deployed.stat.exists
+
+# Extraction de WordPress
+- name: Extraire WordPress dans /tmp
+  ansible.builtin.unarchive:
+    src: /tmp/latest.zip
+    dest: /tmp/
+    remote_src: yes
+  when: not wp_already_deployed.stat.exists
+
+# Copier les fichiers WordPress vers le DocumentRoot
+- name: Copier les fichiers WordPress vers {{ wp_install_dir }}
+  ansible.builtin.shell: cp -r /tmp/wordpress/* {{ wp_install_dir }}/
+  args:
+    executable: /bin/bash
+  when: not wp_already_deployed.stat.exists
+
+# Appliquer les permissions (chown + chmod du script)
+- name: Appliquer le propriétaire sur {{ wp_install_dir }}
+  ansible.builtin.file:
+    path: "{{ wp_install_dir }}"
+    owner: "{{ wp_apache_user }}"
+    group: "{{ wp_apache_group }}"
+    recurse: yes
+
+- name: Appliquer les permissions 755 sur {{ wp_install_dir }}
+  ansible.builtin.file:
+    path: "{{ wp_install_dir }}"
+    mode: '0755'
+    state: directory
+
+# Nettoyage
+- name: Supprimer l'archive et le dossier temporaire
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/latest.zip
+    - /tmp/wordpress
+  when: not wp_already_deployed.stat.exists

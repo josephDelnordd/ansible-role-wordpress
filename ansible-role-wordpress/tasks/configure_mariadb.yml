@@ -1,0 +1,84 @@
+---
+
+# --- Démarrage de MariaDB ---
+
+- name: (Conteneur) Initialiser le datadir MariaDB si nécessaire
+  ansible.builtin.command: mysql_install_db --user=mysql --datadir=/var/lib/mysql
+  args:
+    creates: /var/lib/mysql/mysql
+  when: wp_is_container
+
+- name: (Conteneur) Démarrer MariaDB en arrière-plan
+  ansible.builtin.shell: |
+    if ! pgrep -x mariadbd > /dev/null && ! pgrep -x mysqld > /dev/null; then
+      mysqld_safe --datadir=/var/lib/mysql &
+      sleep 5
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: wp_is_container
+
+- name: (VM) Démarrer et activer MariaDB
+  ansible.builtin.service:
+    name: mariadb
+    state: started
+    enabled: yes
+  when: not wp_is_container
+
+# Script original : sleep 10
+- name: Attendre que MariaDB soit prêt
+  ansible.builtin.wait_for:
+    path: /var/run/mysqld/mysqld.sock
+    state: present
+    timeout: 30
+
+# --- Sécurisation de MariaDB ---
+# Script original : ALTER USER root, DELETE anonymous users, DROP test DB
+
+- name: Définir le mot de passe root MariaDB
+  community.mysql.mysql_user:
+    name: root
+    host: localhost
+    password: "{{ wp_db_root_password }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+    state: present
+
+- name: Supprimer les utilisateurs anonymes
+  community.mysql.mysql_user:
+    name: ""
+    host_all: yes
+    state: absent
+    login_user: root
+    login_password: "{{ wp_db_root_password }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Supprimer la base de données test
+  community.mysql.mysql_db:
+    name: test
+    state: absent
+    login_user: root
+    login_password: "{{ wp_db_root_password }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+# --- Création BDD et utilisateur WordPress ---
+# Script original : CREATE DATABASE wordpress; CREATE USER 'example'@'localhost' ...
+
+- name: Créer la base de données WordPress
+  community.mysql.mysql_db:
+    name: "{{ wp_db_name }}"
+    state: present
+    login_user: root
+    login_password: "{{ wp_db_root_password }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Créer l'utilisateur WordPress et attribuer les privilèges
+  community.mysql.mysql_user:
+    name: "{{ wp_db_user }}"
+    password: "{{ wp_db_password }}"
+    priv: "{{ wp_db_name }}.*:ALL,GRANT"
+    host: "{{ wp_db_host }}"
+    state: present
+    login_user: root
+    login_password: "{{ wp_db_root_password }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock

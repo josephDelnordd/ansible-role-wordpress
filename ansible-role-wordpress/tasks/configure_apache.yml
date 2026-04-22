@@ -1,0 +1,63 @@
+---
+# --- Déployer le VirtualHost ---
+
+- name: Déployer le VirtualHost WordPress
+  ansible.builtin.template:
+    src: wordpress.conf.j2
+    dest: "{{ wp_apache_conf_dir }}/wordpress.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart apache
+
+# --- Debian : a2ensite + a2enmod ---
+
+- name: (Debian) Activer le site WordPress
+  ansible.builtin.command: a2ensite wordpress.conf
+  args:
+    creates: "{{ wp_apache_conf_enabled_dir }}/wordpress.conf"
+  notify: restart apache
+  when: ansible_os_family == "Debian"
+
+- name: (Debian) Activer le module rewrite
+  ansible.builtin.command: a2enmod rewrite
+  args:
+    creates: /etc/apache2/mods-enabled/rewrite.load
+  notify: restart apache
+  when: ansible_os_family == "Debian"
+
+# --- Démarrage d'Apache ---
+
+- name: (VM) S'assurer qu'Apache est démarré et activé
+  ansible.builtin.service:
+    name: "{{ wp_apache_service }}"
+    state: started
+    enabled: yes
+  when: not wp_is_container
+
+# Script original : service apache2 restart
+- name: (Conteneur - Debian) Démarrer Apache
+  ansible.builtin.shell: service apache2 restart
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when:
+    - wp_is_container
+    - ansible_os_family == "Debian"
+
+- name: (Conteneur - RedHat) Démarrer httpd
+  ansible.builtin.shell: |
+    pkill httpd || true
+    sleep 1
+    /usr/sbin/httpd -DFOREGROUND &
+    sleep 2
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when:
+    - wp_is_container
+    - ansible_os_family == "RedHat"
+
+- name: Afficher le message de fin
+  ansible.builtin.debug:
+    msg: "WordPress installé sur http://{{ wp_server_name }}"

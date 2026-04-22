@@ -1,0 +1,31 @@
+---
+galaxy_info:
+  namespace: josephdelnordd
+  author: "Joseph DELNORD"
+  description: "Déploiement automatisé WordPress + MariaDB sur Ubuntu et Rocky Linux (conteneurs et VMs)"
+  company: "Sup de Vinci"
+  license: "MIT"
+  min_ansible_version: "2.9"
+
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all
+    - name: Debian
+      versions:
+        - all
+    - name: EL
+      versions:
+        - "8"
+        - "9"
+
+  galaxy_tags:
+    - wordpress
+    - apache
+    - mariadb
+    - lamp
+    - php
+    - web
+    - container
+
+dependencies: []
